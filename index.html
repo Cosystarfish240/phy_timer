@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Physics Timer</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { display: flex; align-items: center; justify-content: center; min-height: 100vh; background: #060d1f; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; overflow: hidden; }
+  .bg { position: absolute; inset: 0; z-index: 0; background: radial-gradient(ellipse 80% 60% at 20% 10%, #0e2a5c 0%, transparent 60%), radial-gradient(ellipse 60% 50% at 80% 80%, #0a1f4a 0%, transparent 55%), radial-gradient(ellipse 40% 40% at 60% 20%, #112060 0%, transparent 50%); }
+  .grid { position: absolute; inset: 0; z-index: 0; background-image: linear-gradient(rgba(55,138,221,0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(55,138,221,0.07) 1px, transparent 1px); background-size: 40px 40px; }
+  .wrap { position: relative; z-index: 1; text-align: center; padding: 2rem 1.5rem; width: 100%; max-width: 360px; }
+  .header { display: flex; align-items: center; justify-content: center; gap: 16px; margin-bottom: 0.5rem; }
+  .symbol { font-size: 52px; line-height: 1; }
+  .subject { font-size: 48px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: #85B7EB; }
+  .divider { width: 100%; height: 1px; background: rgba(55,138,221,0.35); margin: 1rem 0; }
+  .display { font-size: 50px; font-weight: 300; letter-spacing: 2px; color: #B5D4F4; font-variant-numeric: tabular-nums; margin-bottom: 8px; line-height: 1; }
+  .ms { font-size: 25px; color: #185FA5; }
+  .laps-container { max-height: 160px; overflow-y: auto; margin: 1rem 0; border-top: 1px solid rgba(55,138,221,0.2); }
+  .lap { display: flex; justify-content: space-between; padding: 6px 4px; font-size: 14px; color: #378ADD; border-bottom: 1px solid rgba(55,138,221,0.07); }
+  .lap .lap-num { color: #185FA5; }
+  .lap.fastest { color: #4ade80; }
+  .lap.slowest { color: #f87171; }
+  .controls { display: flex; gap: 12px; justify-content: center; margin-top: 1.25rem; }
+  button { border: none; border-radius: 50%; width: 68px; height: 68px; font-size: 14px; font-weight: 500; cursor: pointer; transition: transform 0.1s; }
+  button:active { transform: scale(0.95); }
+  #btn-start { background: #378ADD; color: #042C53; }
+  #btn-start.running { background: #f87171; color: #000; }
+  #btn-lap { background: rgba(12,68,124,0.8); color: #85B7EB; }
+  #btn-lap:disabled { opacity: 0.3; cursor: default; }
+  #btn-reset { background: rgba(12,68,124,0.8); color: #85B7EB; }
+</style>
+</head>
+<body>
+<div class="bg"></div>
+<div class="grid"></div>
+<div class="wrap">
+  <div class="header">
+    <span class="symbol">⚛️</span>
+    <div class="subject">Physics</div>
+    <span class="symbol">⚛️</span>
+  </div>
+  <div class="divider"></div>
+  <div class="display">
+    <span id="hms">00:00</span><span class="ms">.<span id="ms">00</span></span>
+  </div>
+  <div class="laps-container" id="laps"></div>
+  <div class="controls">
+    <button id="btn-lap" disabled onclick="lap()">Lap</button>
+    <button id="btn-start" onclick="toggle()">Start</button>
+    <button id="btn-reset" onclick="reset()">Reset</button>
+  </div>
+</div>
+<script>
+  const STORE='physics_sw';let running=false,startTime=0,elapsed=0,raf=null,lapTimes=[],lapStart=0;
+  function save(){localStorage.setItem(STORE,JSON.stringify({running,elapsed:running?Date.now()-startTime:elapsed,lapTimes,lapStart,savedAt:Date.now()}));}
+  function load(){try{const s=JSON.parse(localStorage.getItem(STORE));if(!s)return;lapTimes=s.lapTimes||[];if(s.running){elapsed=s.elapsed+(Date.now()-s.savedAt);lapStart=s.lapStart+(Date.now()-s.savedAt);startTime=Date.now()-elapsed;raf=requestAnimationFrame(tick);document.getElementById('btn-start').textContent='Stop';document.getElementById('btn-start').classList.add('running');document.getElementById('btn-lap').disabled=false;running=true;}else{elapsed=s.elapsed;lapStart=s.lapStart;let{hms,cs}=fmt(elapsed);document.getElementById('hms').textContent=hms;document.getElementById('ms').textContent=cs;}renderLaps();}catch(e){}}
+  function fmt(ms){let t=Math.floor(ms/10),cs=t%100;t=Math.floor(t/100);let s=t%60;t=Math.floor(t/60);let m=t%60,h=Math.floor(t/60);return{hms:h>0?pad(h)+':'+pad(m)+':'+pad(s):pad(m)+':'+pad(s),cs:pad(cs)};}
+  function pad(n){return String(n).padStart(2,'0');}
+  function tick(){elapsed=Date.now()-startTime;let{hms,cs}=fmt(elapsed);document.getElementById('hms').textContent=hms;document.getElementById('ms').textContent=cs;raf=requestAnimationFrame(tick);}
+  function toggle(){if(!running){startTime=Date.now()-elapsed;if(lapStart===0)lapStart=startTime;raf=requestAnimationFrame(tick);document.getElementById('btn-start').textContent='Stop';document.getElementById('btn-start').classList.add('running');document.getElementById('btn-lap').disabled=false;running=true;}else{cancelAnimationFrame(raf);document.getElementById('btn-start').textContent='Start';document.getElementById('btn-start').classList.remove('running');document.getElementById('btn-lap').disabled=true;running=false;}save();}
+  function lap(){if(!running)return;let now=Date.now();lapTimes.push(now-lapStart);lapStart=now;renderLaps();save();}
+  function renderLaps(){let c=document.getElementById('laps');c.innerHTML='';if(!lapTimes.length)return;let min=Math.min(...lapTimes),max=Math.max(...lapTimes);[...lapTimes].reverse().forEach((t,i)=>{let num=lapTimes.length-i,cls=lapTimes.length>1?(t===min?'fastest':t===max?'slowest':''):'',{hms,cs}=fmt(t),d=document.createElement('div');d.className='lap '+cls;d.innerHTML='<span class="lap-num">Lap '+num+'</span><span>'+hms+'.'+cs+'</span>';c.appendChild(d);});}
+  function reset(){cancelAnimationFrame(raf);running=false;elapsed=0;lapStart=0;lapTimes=[];document.getElementById('hms').textContent='00:00';document.getElementById('ms').textContent='00';document.getElementById('btn-start').textContent='Start';document.getElementById('btn-start').classList.remove('running');document.getElementById('btn-lap').disabled=true;document.getElementById('laps').innerHTML='';localStorage.removeItem(STORE);}
+  window.addEventListener('beforeunload',save);load();
+</script>
+</body>
+</html>
